@@ -1,0 +1,20 @@
+{
+  "name": "callmasking-demo",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": false,
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/api"],
+  },
+  "vars": { "CUSTOMER": "vnpost", "CALL_PROVIDER": "simulator" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "vnpost-demo-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "database/migrations",
+    },
+  ],
+}

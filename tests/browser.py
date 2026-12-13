@@ -1,0 +1,66 @@
+from playwright.sync_api import sync_playwright
+import os,fitz,zxingcpp,numpy as np
+from pathlib import Path
+from urllib.parse import urlparse
+base=os.getenv('DEMO_URL','http://127.0.0.1:8787')
+assert urlparse(base).hostname in ('localhost','127.0.0.1')
+Path('test-results').mkdir(exist_ok=True)
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'))
+ a=b.new_page(viewport={'width':1366,'height':880})
+ a.set_default_timeout(5000)
+ a.on('pageerror',lambda err:print('JS',err))
+ def check(page,name):
+  page.screenshot(path='test-results/'+name+'.png',full_page=True)
+  assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), name
+  print(name,page.evaluate('document.documentElement.scrollWidth'),page.viewport_size['width'])
+ a.goto(base);a.get_by_text('VNP-001',exact=True).wait_for()
+ check(a,'vnlist')
+ a.get_by_text('Tạo đơn hàng',exact=True).click()
+ check(a,'vncreate')
+ a.get_by_role('button',name='Tạo đơn',exact=True).click()
+ a.get_by_text('Xem và in tem').wait_for()
+ oid=a.url.split('/')[-1]
+ a.get_by_text('Xem và in tem').click()
+ a.locator('svg.barcode rect').first.wait_for()
+ a.pdf(path='test-results/tem.pdf',prefer_css_page_size=True,print_background=True)
+ doc=fitz.open('test-results/tem.pdf')
+ pix=doc[0].get_pixmap(dpi=300)
+ codes=zxingcpp.read_barcodes(np.frombuffer(pix.samples,dtype=np.uint8).reshape(pix.height,pix.width,3))
+ print(len(doc),doc[0].rect,[(str(c.format),c.text) for c in codes],oid)
+ assert abs(doc[0].rect.width*25.4/72-100)<0.5 and abs(doc[0].rect.height*25.4/72-150)<0.5
+ assert len(doc)==1 and [c.text for c in codes]==[oid,oid]
+ a.goto(base+'/orders/VNP-002/print')
+ a.get_by_text('0027').wait_for()
+ for width in [360,390]:
+  a.set_viewport_size({'width':width,'height':845})
+  for route,t in [('/','VNP-001'),('/orders/new','Thông tin giao nhận'),('/shipper','Đơn phát'),('/shipper/scan','Mở camera')]:
+   a.goto(base+route);a.get_by_text(t,exact=True).first.wait_for()
+   check(a,'vn'+str(width)+route.replace('/',''))
+ a.get_by_text('Mở camera').click()
+ a.get_by_text('Không mở được camera',exact=False).wait_for()
+ a.locator('input').fill(oid)
+ a.get_by_text('Xác nhận quét').click()
+ a.get_by_text('Gọi người nhận').wait_for()
+ check(a,'vndetail')
+ r=b.new_page(viewport={'width':390,'height':850})
+ r.set_default_timeout(5500)
+ r.goto(base+'/receiver')
+ a.get_by_text('Gọi người nhận').click()
+ r.get_by_text('Nghe máy').click()
+ r.get_by_text('Gác máy').click()
+ a.get_by_text('Đã gọi · Đã nghe máy',exact=False).wait_for()
+ print('Call completed')
+ a.on('dialog',lambda dialog:dialog.accept())
+ a.get_by_text('Bàn giao A2').click()
+ a.wait_for_url(base+'/shipper')
+ a.locator('select').select_option('A2')
+ a.get_by_text(oid,exact=True).click()
+ a.get_by_text('Quét tem nhận đơn').click()
+ a.locator('input').fill(oid)
+ a.get_by_text('Xác nhận quét').click()
+ a.get_by_text('Phát thành công',exact=True).click()
+ a.get_by_text('Đã thu hồi quyền gọi (mô phỏng)').wait_for()
+ assert not a.get_by_text('Gọi người nhận').count()
+ print('Handoff and close OK')
+ b.close()

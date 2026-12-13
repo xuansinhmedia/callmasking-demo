@@ -1,0 +1,10 @@
+{
+  "name": "VNPost • Bưu tá thử nghiệm",
+  "short_name": "Bưu tá demo",
+  "start_url": "/shipper",
+  "scope": "/shipper",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#043770",
+  "icons": [{ "src": "/vnpost.png", "sizes": "110x61", "type": "image/png" }]
+}
